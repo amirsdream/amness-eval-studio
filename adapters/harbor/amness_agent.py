@@ -16,7 +16,8 @@ runtime (`cache`, default: Node and Amness are installed once on the host into a
 container with nvm and npm, as before). The bundle is rebuilt when the package changes; a container where it does not work (no glibc, another CPU) falls back.
 Models per job (Amness 0.8.0+): explore_model, compact_model, review_model, cheap_model, approve_model, quarantine_model, advisor_model, fallback (each a model
 reference: a bare id on the main provider, provider:model, or server:<name>[/model]), ladder (references, cheapest first, comma separated), ladder_start, local_weight (0-1).
-Switches (true/false; Amness 0.8.0+): router, subagents, explore_ranges, stable_tools. servers (a JSON list of {"name","baseUrl","model"[,"provider"]}, or name=url,...)
+Switches (true/false; Amness 0.8.0+): router, subagents, explore_ranges, stable_tools. Amness 0.14.0+: extend, early_handoff, finish_gate (true/false),
+extend_by (n steps), style (interactive|agentic), web (default false: passes --no-web so results do not depend on a search engine; set web=null for builds before 0.14.0). servers (a JSON list of {"name","baseUrl","model"[,"provider"]}, or name=url,...)
 saves servers in the container's Amness home, so server:<name> references work there. profile (a JSON object: the model's profile, such as {"tier":"local"}),
 with the shortcuts tier (local, mid or frontier) and text_tool_calls (true); it is written for the main model only, so jobs on other models keep their own settings.
 No git is installed: Amness needs it only for undo snapshots and worktrees, which benchmark runs do not use, and the task's environment stays as published.
@@ -176,7 +177,9 @@ class Amness(BaseInstalledAgent):
                  approve_model: str | None = None, quarantine_model: str | None = None, advisor_model: str | None = None, fallback: str | None = None,
                  ladder: str | None = None, ladder_start: int | None = None, local_weight: float | None = None,
                  router: bool | str | None = None, subagents: bool | str | None = None, explore_ranges: bool | str | None = None, stable_tools: bool | str | None = None,
-                 servers: str | list | None = None, profile: str | dict | None = None, tier: str | None = None, text_tool_calls: bool | str | None = None, **kwargs):
+                 servers: str | list | None = None, profile: str | dict | None = None, tier: str | None = None, text_tool_calls: bool | str | None = None,
+                 extend: bool | str | None = None, extend_by: int | None = None, early_handoff: bool | str | None = None, finish_gate: bool | str | None = None,
+                 style: str | None = None, web: bool | str | None = False, **kwargs):
         super().__init__(*args, **kwargs)
         self.package, self.endpoint, self.off, self.plugins = package, endpoint, off, [p for p in (plugin or "").split(",") if p]
         self.max_time, self.runtime = max_time, runtime
@@ -185,8 +188,12 @@ class Amness(BaseInstalledAgent):
                       "--thinking-budget": thinking_budget, "--request": request,
                       "--explore-model": explore_model, "--compact-model": compact_model, "--review-model": review_model, "--cheap-model": cheap_model,
                       "--approve-model": approve_model, "--quarantine-model": quarantine_model, "--advisor-model": advisor_model, "--fallback": fallback,
-                      "--ladder": ",".join(ladder) if isinstance(ladder, list) else ladder, "--ladder-start": ladder_start, "--local-weight": local_weight}
-        self.switches = [f for f, v in (("--router", router), ("--subagents", subagents), ("--explore-ranges", explore_ranges), ("--stable-tools", stable_tools)) if _yes(v)]
+                      "--ladder": ",".join(ladder) if isinstance(ladder, list) else ladder, "--ladder-start": ladder_start, "--local-weight": local_weight,
+                      "--extend-by": extend_by, "--style": style}
+        self.switches = [f for f, v in (("--router", router), ("--subagents", subagents), ("--explore-ranges", explore_ranges), ("--stable-tools", stable_tools),
+                                                    ("--extend", extend), ("--early-handoff", early_handoff), ("--finish-gate", finish_gate)) if _yes(v)]
+        if web is not None and not _yes(web):
+            self.switches.append("--no-web")
         self.servers = _servers(servers)
         prof = _json_obj(profile, "profile")
         if tier:
